@@ -4,7 +4,7 @@
   "private": true,
   "description": "AV Brand — BullMQ Background Worker",
   "scripts": {
-    "dev": "ts-node --watch src/main.ts",
+    "dev": "node --watch-path=src -r ts-node/register src/main.ts",
     "build": "tsc",
     "start": "node dist/main.js",
     "type-check": "tsc --noEmit"
