@@ -1,0 +1,35 @@
+{
+  "name": "av-brand-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AV Brothers — NestJS Backend API & BullMQ Worker",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.14.2",
+  "scripts": {
+    "dev": "pnpm --parallel -r run dev",
+    "dev:api": "pnpm --filter @av/backend dev",
+    "dev:worker": "pnpm --filter @av/worker dev",
+    "build": "pnpm -r --if-present run build",
+    "lint": "pnpm -r --if-present run lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md}\" --ignore-path .gitignore",
+    "type-check": "pnpm -r --if-present run type-check",
+    "test": "pnpm --filter @av/backend test",
+    "test:e2e": "pnpm --filter @av/backend test:e2e",
+    "db:generate": "pnpm --filter @av/backend exec prisma generate",
+    "db:migrate": "pnpm --filter @av/backend prisma migrate dev",
+    "db:seed": "pnpm --filter @av/backend prisma db seed",
+    "db:studio": "pnpm --filter @av/backend prisma studio",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down"
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.16.0",
+    "@typescript-eslint/parser": "^8.16.0",
+    "eslint": "^9.15.0",
+    "prettier": "^3.4.1",
+    "typescript": "^5.7.2"
+  }
+}
