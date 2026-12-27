@@ -1,9 +1,10 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 RUN npm install -g pnpm@9.14.2
-COPY package.json pnpm-workspace.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY api/package.json ./api/
 COPY worker/package.json ./worker/
-RUN pnpm install --filter @av/worker
+RUN pnpm install --filter @av/worker --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY worker ./worker
 WORKDIR /app/worker
@@ -13,8 +14,10 @@ FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 RUN addgroup -g 1001 -S nodejs && adduser -S worker -u 1001
-COPY --from=builder /app/worker/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/worker/node_modules ./worker/node_modules
+COPY --from=builder /app/worker/package.json ./worker/package.json
+COPY --from=builder /app/worker/dist ./worker/dist
+WORKDIR /app/worker
 USER worker
 CMD ["node", "dist/main.js"]
