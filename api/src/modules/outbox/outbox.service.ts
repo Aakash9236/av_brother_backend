@@ -73,13 +73,13 @@ export class OutboxService {
     if (eventType === 'ORDER_CONFIRMED' && typeof payload['email'] === 'string') {
       await this.notifications.sendEmail(
         payload['email'],
-        `AV Brothers — Order ${String(payload['orderNumber'] || '')} Confirmed`,
+        `VastraVita — Order ${String(payload['orderNumber'] || '')} Confirmed`,
         `<p>Thank you for your order <strong>${String(payload['orderNumber'] || '')}</strong>.</p>`,
       );
     } else if (eventType === 'REFUND_PROCESSED' && typeof payload['email'] === 'string') {
       await this.notifications.sendEmail(
         payload['email'],
-        `AV Brothers — Refund Processed`,
+        `VastraVita — Refund Processed`,
         `<p>Your refund of ₹${Number(payload['amountPaise'] || 0) / 100} has been processed.</p>`,
       );
     }

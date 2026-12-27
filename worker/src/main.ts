@@ -40,7 +40,7 @@ const emailWorker = new Worker(
   'email-queue',
   async (job: Job<{ to: string; subject: string; html: string }>) => {
     await transporter.sendMail({
-      from: `"AV Brothers" <${process.env['EMAIL_FROM_ADDRESS'] || 'noreply@avbrand.com'}>`,
+      from: `"VastraVita" <${process.env['EMAIL_FROM_ADDRESS'] || 'noreply@vastravita.in'}>`,
       to: job.data.to,
       subject: job.data.subject,
       html: job.data.html,
@@ -60,4 +60,4 @@ emailWorker.on('failed', (job, err) => {
   console.error(`❌ Email job ${job?.id} failed:`, err.message);
 });
 
-console.log('⚙️  AV Brothers BullMQ Worker started (email-queue)');
+console.log('⚙️  VastraVita BullMQ Worker started (email-queue)');

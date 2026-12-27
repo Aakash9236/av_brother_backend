@@ -87,7 +87,7 @@ export class AdminQuestionsController {
     @Param('id') id: string,
     @Body() dto: AnswerQuestionDto,
   ) {
-    return this.questions.answerQuestion(id, dto, user.email || 'AV Brothers Concierge');
+    return this.questions.answerQuestion(id, dto, user.email || 'VastraVita Concierge');
   }
 
   @Delete(':id')

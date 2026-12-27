@@ -22,7 +22,7 @@ export class NotificationsService {
   }
 
   async sendEmail(to: string, subject: string, html: string) {
-    const fromName = this.config.get<string>('app.email.fromName', 'AV Brothers');
+    const fromName = this.config.get<string>('app.email.fromName', 'VastraVita');
     const fromAddress = this.config.get<string>('app.email.fromAddress', 'noreply@avbrand.com');
     try {
       await this.transporter.sendMail({

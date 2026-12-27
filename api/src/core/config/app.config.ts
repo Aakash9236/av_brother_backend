@@ -46,7 +46,7 @@ export default registerAs('app', () => ({
     port: parseInt(process.env.SMTP_PORT || '1025', 10),
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    fromName: process.env.EMAIL_FROM_NAME || 'AV Brothers',
+    fromName: process.env.EMAIL_FROM_NAME || 'VastraVita',
     fromAddress: process.env.EMAIL_FROM_ADDRESS || 'noreply@avbrand.com',
   },
 
@@ -61,7 +61,7 @@ export default registerAs('app', () => ({
   },
 
   totp: {
-    issuer: process.env.TOTP_ISSUER || 'AV Brothers Admin',
+    issuer: process.env.TOTP_ISSUER || 'VastraVita Admin',
   },
 
   inventory: {

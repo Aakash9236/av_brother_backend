@@ -41,11 +41,11 @@ export const DEFAULT_BILLING_CONFIG: BillingConfig = {
   channels: [
     {
       code: 'DIRECT',
-      name: 'AV Brothers Storefront',
+      name: 'VastraVita Storefront',
       enabled: true,
       commissionPercent: 0,
       packagingFeePaise: 0,
-      skuPrefix: 'AVB',
+      skuPrefix: 'VV',
     },
     {
       code: 'FLIPKART',
@@ -98,23 +98,23 @@ export interface StoreProfileConfig {
 }
 
 export const DEFAULT_STORE_PROFILE: StoreProfileConfig = {
-  brandName: 'AV Brothers',
-  tagline: 'Architectural silhouettes and enduring essentials crafted in India from organic cottons, linen blends, and brushed wools.',
-  announcementBar: 'Complimentary Pan-India Shipping Above ₹999 · Use Code WELCOME10',
+  brandName: 'VastraVita',
+  tagline: 'Contemporary Indian apparel crafted for everyday elegance — backed by our parent garment house in the market since 2011.',
+  announcementBar: 'Complimentary Pan-India Shipping Above ₹999 · Code WELCOME10',
   ceoName: 'Manoj Kumar Gupta',
   seniorManagerName: 'Vishal Gupta',
   contactPerson: 'Vishal Gupta',
   phonePrimary: '+91 9478607971',
   phoneSecondary: '+91 9888863063',
-  supportEmail: 'concierge@avbrothers.in',
+  supportEmail: 'concierge@vastravita.in',
   businessHours: 'Monday – Saturday, 10:00 AM – 7:00 PM IST',
-  hqTitle: 'AV Brothers Head Office (Punjab)',
+  hqTitle: 'VastraVita Head Office (Punjab)',
   hqAddress: 'Aman Enclave, Near Swimming Pool, Meharban, Ludhiana, Punjab — 141007, India',
-  warehouseTitle: 'AV Brothers Fulfillment Warehouse (UP)',
+  warehouseTitle: 'VastraVita Fulfillment Warehouse (UP)',
   warehouseAddress: 'Bardahiya Market, Khalilabad, Sant Kabir Nagar, Uttar Pradesh — 272175, India',
-  manifestoEyebrow: 'The House of AV Brothers',
-  manifestoTitle: 'Tailored for Permanence, Not Seasons',
-  manifestoBody: 'Every AV Brothers garment is cut from combed organic cottons, breathable Belgian-Indian linens, and brushed merino blends—finished with architectural precision.',
+  manifestoEyebrow: 'The House of VastraVita · Legacy Since 2011',
+  manifestoTitle: 'Modern Craft, Rooted Since 2011',
+  manifestoBody: 'Born from a trusted parent textile house serving India since 2011, every VastraVita garment pairs combed organic cottons, breathable linens, and brushed wools with tailored precision.',
 };
 
 @Injectable()

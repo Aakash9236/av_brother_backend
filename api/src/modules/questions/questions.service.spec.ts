@@ -33,7 +33,7 @@ describe('QuestionsService', () => {
         productId: 'p1',
         question: 'Does the collar shrink after first cold wash?',
         answer: 'Pre-shrunk enzyme wash keeps collar measurements stable.',
-        answeredBy: 'AV Brothers Stylist Desk',
+        answeredBy: 'VastraVita Stylist Desk',
         helpfulCount: 3,
         createdAt: new Date(),
         answeredAt: new Date(),

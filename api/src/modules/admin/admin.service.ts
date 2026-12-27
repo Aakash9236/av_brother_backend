@@ -84,7 +84,7 @@ export class AdminService {
     const admin = await this.prisma.adminUser.findUnique({ where: { id: adminId } });
     if (!admin) throw new NotFoundException('Admin not found');
 
-    const issuer = this.config.get<string>('app.totp.issuer', 'AV Brothers Admin');
+    const issuer = this.config.get<string>('app.totp.issuer', 'VastraVita Admin');
     const secret = speakeasy.generateSecret({
       name: `${issuer} (${admin.email})`,
       issuer,

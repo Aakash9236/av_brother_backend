@@ -78,7 +78,7 @@ async function bootstrap() {
   // Swagger docs (dev only)
   if (config.get('NODE_ENV') !== 'production') {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('AV Brothers API')
+      .setTitle('VastraVita API')
       .setDescription('Premium Fashion E-Commerce Platform API')
       .setVersion('1.0')
       .addBearerAuth()
@@ -92,7 +92,7 @@ async function bootstrap() {
   }
 
   await app.listen(port, '0.0.0.0');
-  console.log(`🚀 AV Brothers Backend running on http://localhost:${port}`);
+  console.log(`🚀 VastraVita Backend running on http://localhost:${port}`);
   console.log(`🌍 Environment: ${config.get('NODE_ENV')}`);
 }
 

@@ -44,7 +44,7 @@ export class QuestionsService {
       productId: row.productId,
       question: row.question,
       answer: row.answer,
-      answeredBy: row.answeredBy || 'AV Brothers Stylist Desk',
+      answeredBy: row.answeredBy || 'VastraVita Stylist Desk',
       helpfulCount: row.helpfulCount,
       askedBy: maskCustomerName(row.user?.name),
       createdAt: row.createdAt,
@@ -156,7 +156,7 @@ export class QuestionsService {
         ...(body.answer !== undefined
           ? {
               answer: trimmedAnswer || null,
-              answeredBy: trimmedAnswer ? adminName || 'AV Brothers Concierge' : null,
+              answeredBy: trimmedAnswer ? adminName || 'VastraVita Concierge' : null,
               answeredAt: trimmedAnswer ? new Date() : null,
             }
           : {}),

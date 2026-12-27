@@ -130,7 +130,7 @@ export class ShippingService {
             billing_pincode: addr.pincode || '141007',
             billing_state: addr.state || 'Punjab',
             billing_country: 'India',
-            billing_email: 'orders@avbrothers.in',
+            billing_email: 'orders@vastravita.in',
             billing_phone: addr.phone || '9888863063',
             shipping_is_billing: true,
             order_items: order.items.map((item) => ({

@@ -4,7 +4,7 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding AV Brothers database...');
+  console.log('🌱 Seeding VastraVita database...');
 
   // 1. Permissions & Roles
   const resources = [
@@ -80,7 +80,7 @@ async function main() {
     update: {},
     create: {
       email: 'admin@avbrand.com',
-      name: 'AV Brothers Owner',
+      name: 'VastraVita Owner',
       passwordHash: adminPasswordHash,
       isActive: true,
     },
@@ -283,7 +283,7 @@ async function main() {
     },
     create: {
       categoryId: menTshirts.id,
-      title: 'AV Essential Heavyweight Tee',
+      title: 'VastraVita Essential Heavyweight Tee',
       slug: 'av-essential-heavyweight-tee',
       shortDescription: '260 GSM combed organic cotton relaxed-fit t-shirt.',
       description: '<p>Crafted from 260 GSM 100% combed organic cotton with a structured drop-shoulder silhouette and ribbed crew neckline.</p>',

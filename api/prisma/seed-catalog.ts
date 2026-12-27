@@ -575,17 +575,17 @@ async function main() {
       const created = await prisma.product.create({
         data: {
           categoryId: cat.id,
-          title: `AV Brothers ${bp.titleSuffix}`,
+          title: `VastraVita ${bp.titleSuffix}`,
           slug: prodSlug,
-          shortDescription: `${bp.titleSuffix} in ${bp.colors.join(', ')} — crafted by AV Brothers.`,
-          description: `<p>Tailored ${bp.titleSuffix.toLowerCase()} by AV Brothers. Available in ${bp.colors.join(', ')} with precision-stitched seams and breathable fabric.</p>`,
+          shortDescription: `${bp.titleSuffix} in ${bp.colors.join(', ')} — crafted by VastraVita.`,
+          description: `<p>Tailored ${bp.titleSuffix.toLowerCase()} by VastraVita. Available in ${bp.colors.join(', ')} with precision-stitched seams and breathable fabric.</p>`,
           coverImageUrl: bp.imgs[0],
           status: ProductStatus.ACTIVE,
           isFeatured: i < 2,
           isNewArrival: i % 2 === 0,
           isBestSeller: i === 0,
           ...specs,
-          tags: ['av-brothers', cat.slug],
+          tags: ['vastravita', cat.slug],
           images: {
             create: bp.imgs.map((url, idx) => ({
               url,
