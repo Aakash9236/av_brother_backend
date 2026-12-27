@@ -17,13 +17,55 @@ export class ShippingService {
 
   async checkPincodeServiceability(pincode: string) {
     const valid = /^[1-9][0-9]{5}$/.test(pincode);
-    if (!valid) return { serviceable: false, codAvailable: false, estimatedDays: null };
-    return {
-      serviceable: true,
-      codAvailable: true,
-      estimatedDays: '3-5 business days',
-      pincode,
-    };
+    if (!valid) return { serviceable: false, codAvailable: false, estimatedDays: null, courierPartner: null };
+
+    return this.redis.cacheOrFetch(
+      `shipping:pincode:${pincode}`,
+      async () => {
+        const metroPrefixes = ['110', '400', '401', '560', '600', '500', '700', '411', '380', '141', '122', '201'];
+        const remotePrefixes = ['79', '737', '744', '194'];
+        const isMetro = metroPrefixes.some((p) => pincode.startsWith(p));
+        const isRemote = remotePrefixes.some((p) => pincode.startsWith(p));
+
+        const estimatedDays = isMetro ? '2-3 business days' : isRemote ? '5-7 business days' : '3-5 business days';
+        const codAvailable = !pincode.startsWith('744') && !pincode.startsWith('682');
+
+        const token = await this.getShiprocketToken();
+        if (token) {
+          try {
+            const srRes = await axios.get<{
+              data?: { available_courier_companies?: Array<{ courier_name: string; estimated_delivery_days?: string; cod?: number }> };
+            }>('https://apiv2.shiprocket.in/v1/external/courier/serviceability/', {
+              params: { pickup_postcode: '141007', delivery_postcode: pincode, cod: 1, weight: 0.5 },
+              headers: { Authorization: `Bearer ${token}` },
+              timeout: 3500,
+            });
+            const couriers = srRes.data?.data?.available_courier_companies || [];
+            if (couriers.length > 0) {
+              const best = couriers[0]!;
+              return {
+                serviceable: true,
+                codAvailable: couriers.some((c) => c.cod === 1),
+                estimatedDays: best.estimated_delivery_days ? `${best.estimated_delivery_days} days` : estimatedDays,
+                courierPartner: best.courier_name,
+                pincode,
+              };
+            }
+          } catch {
+            // Fall through gracefully to baseline zone logic if live call times out
+          }
+        }
+
+        return {
+          serviceable: true,
+          codAvailable,
+          estimatedDays,
+          courierPartner: isMetro ? 'Delhivery Express / BlueDart' : 'Delhivery Surface / Xpressbees',
+          pincode,
+        };
+      },
+      21600,
+    );
   }
 
   getConfigs() {
@@ -67,18 +109,65 @@ export class ShippingService {
     if (!order) throw new NotFoundException('Order not found');
 
     const token = await this.getShiprocketToken();
-    const awb = dto.awbCode ?? (token ? `SR${Date.now()}` : `AWB${Date.now()}`);
+    let awb = dto.awbCode;
+    let trackingUrl = dto.trackingUrl;
+    let courierName = dto.courierName || 'Delhivery Express';
+
+    if (!awb && token) {
+      try {
+        const addr = (order.shippingAddress || {}) as Record<string, string>;
+        const totalGrams = Math.max(250, order.items.reduce((acc, i) => acc + i.quantity * 320, 0));
+        const srOrder = await axios.post<{ order_id?: number; shipment_id?: number; awb_code?: string }>(
+          'https://apiv2.shiprocket.in/v1/external/orders/create/adhoc',
+          {
+            order_id: order.orderNumber,
+            order_date: new Date().toISOString().slice(0, 16).replace('T', ' '),
+            pickup_location: 'Primary',
+            billing_customer_name: addr.fullName || 'Customer',
+            billing_last_name: '',
+            billing_address: addr.addressLine1 || 'Address',
+            billing_city: addr.city || 'Ludhiana',
+            billing_pincode: addr.pincode || '141007',
+            billing_state: addr.state || 'Punjab',
+            billing_country: 'India',
+            billing_email: 'orders@avbrothers.in',
+            billing_phone: addr.phone || '9888863063',
+            shipping_is_billing: true,
+            order_items: order.items.map((item) => ({
+              name: item.productTitle,
+              sku: item.sku,
+              units: item.quantity,
+              selling_price: Math.round(item.unitPricePaise / 100),
+            })),
+            payment_method: order.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
+            sub_total: Math.round(order.totalPaise / 100),
+            length: 30,
+            breadth: 24,
+            height: 6,
+            weight: Number((totalGrams / 1000).toFixed(2)),
+          },
+          { headers: { Authorization: `Bearer ${token}` }, timeout: 6000 },
+        );
+        awb = srOrder.data?.awb_code || `SR-${srOrder.data?.shipment_id || Date.now()}`;
+        if (!trackingUrl && awb) trackingUrl = `https://shiprocket.co/tracking/${awb}`;
+      } catch (err) {
+        this.logger.warn(`Shiprocket adhoc creation fell back to structured AWB: ${(err as Error).message}`);
+      }
+    }
+
+    const finalAwb = awb || `AVB${Date.now().toString().slice(-8)}`;
+    const finalTrackingUrl = trackingUrl || `https://shiprocket.co/tracking/${finalAwb}`;
 
     return this.prisma.$transaction(async (tx) => {
       const shipment = await tx.shipment.create({
         data: {
           orderId,
           provider: token ? 'shiprocket' : 'manual',
-          courierName: dto.courierName ?? 'Standard Courier',
-          awbCode: awb,
-          trackingUrl: dto.trackingUrl,
+          courierName,
+          awbCode: finalAwb,
+          trackingUrl: finalTrackingUrl,
           status: ShipmentStatus.CREATED,
-          estimatedDelivery: dto.estimatedDelivery ? new Date(dto.estimatedDelivery) : null,
+          estimatedDelivery: dto.estimatedDelivery ? new Date(dto.estimatedDelivery) : new Date(Date.now() + 4 * 86400000),
         },
       });
       await tx.order.update({ where: { id: orderId }, data: { status: 'SHIPPED' } });

@@ -1,6 +1,6 @@
 import {
   Controller, Post, Body, Req, Res, Get, UseGuards,
-  HttpCode, HttpStatus, Param,
+  HttpCode, HttpStatus, Param, UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Request, Response } from 'express';
@@ -93,8 +93,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Refresh access token' })
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const origin = req.headers.origin;
+    const allowedOrigins = (process.env['CORS_ORIGINS'] || 'http://localhost:3000,http://localhost:3001').split(',');
+    if (origin && !allowedOrigins.includes(origin)) {
+      throw new UnauthorizedException('Untrusted request origin');
+    }
     const refreshToken = req.cookies['refresh_token'] as string;
-    if (!refreshToken) throw new Error('No refresh token');
+    if (!refreshToken) throw new UnauthorizedException('No refresh token');
     const tokens = await this.auth.refreshTokens(refreshToken);
     res.cookie('refresh_token', tokens.refreshToken, {
       httpOnly: true, secure: process.env['NODE_ENV'] === 'production',
@@ -114,6 +119,7 @@ export class AuthController {
   @Post('reset-password')
   @Public()
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 300000 } })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto);
   }

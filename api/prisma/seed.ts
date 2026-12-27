@@ -269,7 +269,18 @@ async function main() {
 
   const sampleProduct = await prisma.product.upsert({
     where: { slug: 'av-essential-heavyweight-tee' },
-    update: {},
+    update: {
+      hsnCode: '6109',
+      fabric: '260 GSM Combed Organic Cotton',
+      pattern: 'Solid',
+      sleeveLength: 'Half Sleeves',
+      neckType: 'Ribbed Crew Neck',
+      fit: 'Relaxed Drop-Shoulder Fit',
+      occasion: 'Casual / Everyday Wear',
+      washCare: 'Machine wash cold gentle cycle, dry flat in shade, do not bleach',
+      netQuantity: '1 N',
+      countryOfOrigin: 'India',
+    },
     create: {
       categoryId: menTshirts.id,
       title: 'AV Essential Heavyweight Tee',
@@ -280,6 +291,16 @@ async function main() {
       status: ProductStatus.ACTIVE,
       isFeatured: true,
       isNewArrival: true,
+      hsnCode: '6109',
+      fabric: '260 GSM Combed Organic Cotton',
+      pattern: 'Solid',
+      sleeveLength: 'Half Sleeves',
+      neckType: 'Ribbed Crew Neck',
+      fit: 'Relaxed Drop-Shoulder Fit',
+      occasion: 'Casual / Everyday Wear',
+      washCare: 'Machine wash cold gentle cycle, dry flat in shade, do not bleach',
+      netQuantity: '1 N',
+      countryOfOrigin: 'India',
       tags: ['essential', 'cotton', 'heavyweight', 't-shirt'],
     },
   });

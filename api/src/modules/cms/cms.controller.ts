@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CmsService } from './cms.service';
 import { Public } from '../../core/decorators/public.decorator';
@@ -13,6 +13,7 @@ export class CmsController {
 
   @Get('homepage')
   @Public()
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
   homepage() {
     return this.cms.getHomepage();
   }

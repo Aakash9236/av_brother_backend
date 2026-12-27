@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ProductStatus } from '@prisma/client';
 import { ProductsService } from './products.service';
@@ -16,38 +16,58 @@ export class ProductsController {
 
   @Get()
   @Public()
+  @Header('Cache-Control', 'public, max-age=20, stale-while-revalidate=90')
   list(@Query() query: ProductQueryDto) {
     return this.products.listPublic(query);
   }
 
   @Get('featured')
   @Public()
+  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120')
   featured(@Query('limit') limit = '8') {
     return this.products.listPublic({ featured: true, limit: Number(limit) || 8 });
   }
 
   @Get('new-arrivals')
   @Public()
+  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120')
   newArrivals(@Query('limit') limit = '8') {
     return this.products.listPublic({ newArrival: true, limit: Number(limit) || 8 });
   }
 
   @Get('best-sellers')
   @Public()
+  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120')
   bestSellers(@Query('limit') limit = '8') {
     return this.products.listPublic({ bestSeller: true, limit: Number(limit) || 8 });
   }
 
+  @Get('filters')
+  @Public()
+  @Header('Cache-Control', 'public, max-age=120, stale-while-revalidate=300')
+  filters() {
+    return this.products.getPublicFilterOptions();
+  }
+
   @Get(':slug')
   @Public()
+  @Header('Cache-Control', 'public, max-age=30, stale-while-revalidate=120')
   detail(@Param('slug') slug: string) {
     return this.products.findBySlug(slug);
   }
 
   @Get(':slug/related')
   @Public()
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=180')
   related(@Param('slug') slug: string) {
     return this.products.findRelated(slug);
+  }
+
+  @Get(':slug/bundle')
+  @Public()
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=180')
+  bundle(@Param('slug') slug: string) {
+    return this.products.findBundleSuggestions(slug);
   }
 }
 

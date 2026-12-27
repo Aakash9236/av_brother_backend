@@ -196,10 +196,12 @@ model User {
   reviews        Review[]
   wishlistItems  WishlistItem[]
   cart           Cart?
-  refreshTokens  RefreshToken[]
-  otpRecords     OtpRecord[]
-  alerts         BackInStockAlert[]
-  recentlyViewed RecentlyViewedProduct[]
+  refreshTokens      RefreshToken[]
+  otpRecords         OtpRecord[]
+  alerts             BackInStockAlert[]
+  recentlyViewed     RecentlyViewedProduct[]
+  questions          ProductQuestion[]
+  reviewHelpfulVotes ReviewHelpfulVote[]
 
   @@index([email])
   @@index([phone])
@@ -433,6 +435,15 @@ model Product {
   metaDescription  String?       @map("meta_description") @db.VarChar(160)
   ogImageUrl       String?       @map("og_image_url") @db.VarChar(500)
   hsnCode          String?       @default("6205") @map("hsn_code") @db.VarChar(20)
+  fabric           String?       @db.VarChar(120)
+  pattern          String?       @db.VarChar(100)
+  sleeveLength     String?       @map("sleeve_length") @db.VarChar(80)
+  neckType         String?       @map("neck_type") @db.VarChar(80)
+  fit              String?       @db.VarChar(80)
+  occasion         String?       @db.VarChar(100)
+  washCare         String?       @map("wash_care") @db.VarChar(255)
+  netQuantity      String        @default("1 N") @map("net_quantity") @db.VarChar(50)
+  countryOfOrigin  String        @default("India") @map("country_of_origin") @db.VarChar(100)
   sortOrder        Int           @default(0) @map("sort_order")
   viewCount        Int           @default(0) @map("view_count")
   createdAt        DateTime      @default(now()) @map("created_at")
@@ -456,10 +467,24 @@ model Product {
   @@index([status])
   @@index([slug])
   @@index([isFeatured])
+  minPricePaise      Int               @default(0) @map("min_price_paise")
+  maxDiscountPercent Int               @default(0) @map("max_discount_percent")
+  avgRating          Float             @default(0) @map("avg_rating")
+  reviewCount        Int               @default(0) @map("review_count")
+  questions          ProductQuestion[]
+
   @@index([isNewArrival])
   @@index([isBestSeller])
+  @@index([fabric])
+  @@index([fit])
+  @@index([pattern])
+  @@index([occasion])
   @@index([deletedAt])
   @@index([tags], type: Gin)
+  @@index([status, deletedAt, minPricePaise])
+  @@index([status, deletedAt, maxDiscountPercent(sort: Desc)])
+  @@index([status, deletedAt, avgRating(sort: Desc)])
+  @@index([status, deletedAt, createdAt(sort: Desc)])
   @@map("products")
 }
 
@@ -844,6 +869,8 @@ model Order {
   shipments             Shipment[]
   returns               ReturnRequest[]
   timeline              OrderTimeline[]
+  riskScore             Int                    @default(0) @map("risk_score")
+  riskFlags             String[]               @default([]) @map("risk_flags")
   financialTransactions FinancialTransaction[]
 
   @@index([userId])
@@ -852,6 +879,7 @@ model Order {
   @@index([status])
   @@index([orderNumber])
   @@index([createdAt(sort: Desc)])
+  @@index([riskScore])
   @@map("orders")
 }
 
@@ -1029,15 +1057,52 @@ model Review {
   title              String?      @db.VarChar(100)
   body               String?      @db.Text
   status             ReviewStatus @default(PENDING)
-  isVerifiedPurchase Boolean      @default(false) @map("is_verified_purchase")
-  adminReply         String?      @map("admin_reply") @db.Text
-  createdAt          DateTime     @default(now()) @map("created_at")
-  updatedAt          DateTime     @updatedAt @map("updated_at")
+  isVerifiedPurchase Boolean             @default(false) @map("is_verified_purchase")
+  adminReply         String?             @map("admin_reply") @db.Text
+  mediaUrls          String[]            @default([]) @map("media_urls")
+  helpfulCount       Int                 @default(0) @map("helpful_count")
+  createdAt          DateTime            @default(now()) @map("created_at")
+  updatedAt          DateTime            @updatedAt @map("updated_at")
+
+  helpfulVotes ReviewHelpfulVote[]
 
   @@unique([productId, userId]) // One review per product per user
   @@index([productId])
   @@index([status])
   @@map("reviews")
+}
+
+model ReviewHelpfulVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  reviewId  String   @map("review_id") @db.Uuid
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([reviewId, userId])
+  @@index([reviewId])
+  @@map("review_helpful_votes")
+}
+
+model ProductQuestion {
+  id           String    @id @default(uuid()) @db.Uuid
+  productId    String    @map("product_id") @db.Uuid
+  product      Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  question     String    @db.VarChar(500)
+  answer       String?   @db.Text
+  answeredBy   String?   @map("answered_by") @db.VarChar(120)
+  isPublished  Boolean   @default(true) @map("is_published")
+  helpfulCount Int       @default(0) @map("helpful_count")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  answeredAt   DateTime? @map("answered_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@index([productId, isPublished, createdAt(sort: Desc)])
+  @@index([userId])
+  @@map("product_questions")
 }
 
 // ════════════════════════════════════════════════════════════

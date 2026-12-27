@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
@@ -15,12 +15,14 @@ export class CategoriesController {
 
   @Get()
   @Public()
+  @Header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600')
   getTree() {
     return this.categories.getPublicTree();
   }
 
   @Get(':slug')
   @Public()
+  @Header('Cache-Control', 'public, max-age=120, stale-while-revalidate=600')
   getBySlug(@Param('slug') slug: string) {
     return this.categories.findBySlug(slug);
   }

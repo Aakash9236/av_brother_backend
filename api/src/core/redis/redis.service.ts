@@ -1,11 +1,27 @@
 import { Injectable, Inject } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 
+const MAX_FALLBACK_ENTRIES = 2000;
+
 @Injectable()
 export class RedisService {
   private readonly memoryFallback = new Map<string, { value: string; expiresAt?: number }>();
 
   constructor(@Inject('REDIS_CLIENT') private readonly redis: Redis) {}
+
+  private pruneMemoryFallback() {
+    const now = Date.now();
+    for (const [k, v] of this.memoryFallback.entries()) {
+      if (v.expiresAt && now > v.expiresAt) {
+        this.memoryFallback.delete(k);
+      }
+    }
+    while (this.memoryFallback.size >= MAX_FALLBACK_ENTRIES) {
+      const oldestKey = this.memoryFallback.keys().next().value;
+      if (!oldestKey) break;
+      this.memoryFallback.delete(oldestKey);
+    }
+  }
 
   private get isReady(): boolean {
     return this.redis.status === 'ready';
@@ -41,6 +57,7 @@ export class RedisService {
         // fallback below
       }
     }
+    this.pruneMemoryFallback();
     this.memoryFallback.set(key, {
       value,
       expiresAt: ttlSeconds ? Date.now() + ttlSeconds * 1000 : undefined,
@@ -74,9 +91,17 @@ export class RedisService {
       if (k.startsWith(prefix)) this.memoryFallback.delete(k);
     }
     if (this.isReady) {
-      const keys = await this.redis.keys(pattern).catch(() => []);
-      if (keys.length > 0) {
-        await this.redis.del(...keys).catch(() => {});
+      try {
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await this.redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            await this.redis.del(...keys);
+          }
+        } while (cursor !== '0');
+      } catch {
+        // non-blocking cleanup fallback
       }
     }
   }

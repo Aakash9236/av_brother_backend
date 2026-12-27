@@ -2,6 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException }
 import { PrismaService } from '../../core/database/prisma.service';
 import { RedisService } from '../../core/redis/redis.service';
 import { CACHE_KEYS } from '../../shared/constants/cache-keys';
+import { syncProductDenormStats } from '../products/product-stats.helper';
 
 export interface CreateVariantInput {
   sku: string;
@@ -87,7 +88,11 @@ export class VariantsService {
       return created;
     });
 
-    await this.redis.del(CACHE_KEYS.PRODUCT(product.slug));
+    await syncProductDenormStats(this.prisma, productId);
+    await Promise.all([
+      this.redis.del(CACHE_KEYS.PRODUCT(product.slug)),
+      this.redis.delPattern('products:list:*'),
+    ]);
     return variant;
   }
 
@@ -118,7 +123,11 @@ export class VariantsService {
       include: { inventory: true },
     });
 
-    await this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug));
+    await syncProductDenormStats(this.prisma, productId);
+    await Promise.all([
+      this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug)),
+      this.redis.delPattern('products:list:*'),
+    ]);
     return updated;
   }
 
@@ -133,7 +142,11 @@ export class VariantsService {
       where: { id: variantId },
       data: { isActive: false },
     });
-    await this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug));
+    await syncProductDenormStats(this.prisma, productId);
+    await Promise.all([
+      this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug)),
+      this.redis.delPattern('products:list:*'),
+    ]);
     return { deactivated: true };
   }
 }

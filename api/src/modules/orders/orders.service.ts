@@ -110,6 +110,7 @@ export class OrdersService {
           user: { select: { id: true, name: true, email: true, phone: true } },
           items: true,
           payment: { select: { status: true, providerOrderId: true, providerPaymentId: true } },
+          shipments: true,
         },
       }),
       this.prisma.order.count({ where }),

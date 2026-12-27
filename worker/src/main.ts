@@ -8,11 +8,22 @@ const connection = new IORedis(redisUrl, {
   retryStrategy: (times) => Math.min(times * 2000, 30000),
 });
 
+const formatRedisErr = (err: unknown) => {
+  if (!err || typeof err !== 'object') return 'connection unavailable';
+  const e = err as { message?: string; code?: string; errors?: { code?: string; message?: string }[] };
+  return (
+    e.message ||
+    e.code ||
+    e.errors?.map((sub) => sub.code || sub.message).filter(Boolean)[0] ||
+    'Redis unavailable'
+  );
+};
+
 let redisWarned = false;
 connection.on('error', (err) => {
   if (!redisWarned) {
     redisWarned = true;
-    console.warn(`⚠️  Worker waiting for Redis (${err.message})`);
+    console.warn(`⚠️  Worker waiting for Redis (${formatRedisErr(err)})`);
   }
 });
 connection.on('ready', () => {
@@ -41,7 +52,7 @@ const emailWorker = new Worker(
 
 emailWorker.on('error', (err) => {
   if (!redisWarned) {
-    console.warn(`⚠️  BullMQ Worker error: ${err.message}`);
+    console.warn(`⚠️  BullMQ Worker error: ${formatRedisErr(err)}`);
   }
 });
 

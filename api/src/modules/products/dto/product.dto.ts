@@ -1,5 +1,5 @@
 import {
-  IsArray, IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength,
+  IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -19,6 +19,16 @@ export class CreateProductDto {
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsString({ each: true }) tags?: string[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) metaTitle?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) metaDescription?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) hsnCode?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) fabric?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) pattern?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) sleeveLength?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) neckType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) fit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) occasion?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(255) washCare?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) netQuantity?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) countryOfOrigin?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() sortOrder?: number;
 }
 
@@ -36,6 +46,16 @@ export class UpdateProductDto {
   @ApiPropertyOptional() @IsOptional() @IsArray() @IsString({ each: true }) tags?: string[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) metaTitle?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) metaDescription?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(20) hsnCode?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) fabric?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) pattern?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) sleeveLength?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) neckType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) fit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) occasion?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(255) washCare?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50) netQuantity?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(100) countryOfOrigin?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() sortOrder?: number;
 }
 
@@ -49,7 +69,14 @@ export class ProductQueryDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() maxPrice?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() size?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() color?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() sort?: 'newest' | 'price_asc' | 'price_desc' | 'popular';
+  @ApiPropertyOptional() @IsOptional() @IsString() fabric?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() fit?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() pattern?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() sleeveLength?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() occasion?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(5) minRating?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(95) minDiscount?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() sort?: 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'rating_desc' | 'discount_desc';
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) featured?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) newArrival?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) bestSeller?: boolean;

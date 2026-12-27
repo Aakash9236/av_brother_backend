@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PaymentMethod, Prisma } from '@prisma/client';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../core/database/prisma.service';
+import { DistributedLockService } from '../../core/redis/distributed-lock.service';
 import { CartService } from '../cart/cart.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -10,6 +11,7 @@ import { GstTaxService } from '../pricing/gst-tax.service';
 import { BillingSettingsService, DEFAULT_BILLING_CONFIG } from '../pricing/billing-settings.service';
 import { OutboxService } from '../outbox/outbox.service';
 import { generateOrderNumber } from '../../shared/utils/order-number.util';
+import { evaluateOrderRisk } from './cod-risk.helper';
 
 @Injectable()
 export class CheckoutService {
@@ -21,6 +23,7 @@ export class CheckoutService {
     private payments: PaymentsService,
     private gstTax: GstTaxService,
     private outbox: OutboxService,
+    private locks: DistributedLockService,
     @Optional() private billingSettings?: BillingSettingsService,
   ) {}
 
@@ -87,6 +90,17 @@ export class CheckoutService {
     const codFeePaise = isCod ? (cartSummary.codFeePaise ?? billingCfg.codFeePaise) : 0;
     const finalTotalPaise = cartSummary.totalPaise + codFeePaise;
 
+    const maxCodValue = billingCfg.maxCodOrderValuePaise ?? this.config.get<number>('app.cod.maxOrderValuePaise', 500000);
+    const riskEval = await evaluateOrderRisk(this.prisma, {
+      userId,
+      paymentMethod: dto.paymentMethod,
+      totalPaise: finalTotalPaise,
+      maxCodOrderValuePaise: maxCodValue,
+    });
+    if (riskEval.blockReason) {
+      throw new BadRequestException(riskEval.blockReason);
+    }
+
     const orderNumber = generateOrderNumber();
     const invoiceNumber = `INV-${orderNumber}`;
 
@@ -107,17 +121,23 @@ export class CheckoutService {
       return tax.totalTaxPaise;
     });
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const createdOrder = await tx.order.create({
-        data: {
-          orderNumber,
-          invoiceNumber,
-          userId,
-          status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT',
-          paymentMethod: dto.paymentMethod,
-          paymentStatus: 'PENDING',
-          shippingAddress: address as unknown as Prisma.InputJsonValue,
-          subtotalPaise: cartSummary.subtotalPaise,
+    const lockKeys = cartSummary.items.map((i) => `checkout:sku:${i.variantId}`);
+    const lockedExecution = await this.locks.withLocks(
+      lockKeys,
+      () =>
+        this.prisma.$transaction(async (tx) => {
+          const createdOrder = await tx.order.create({
+            data: {
+              orderNumber,
+              invoiceNumber,
+              userId,
+              status: isCod ? 'CONFIRMED' : 'PENDING_PAYMENT',
+              paymentMethod: dto.paymentMethod,
+              paymentStatus: 'PENDING',
+              riskScore: riskEval.riskScore,
+              riskFlags: riskEval.riskFlags,
+              shippingAddress: address as unknown as Prisma.InputJsonValue,
+              subtotalPaise: cartSummary.subtotalPaise,
           discountPaise: cartSummary.discountPaise,
           shippingPaise: cartSummary.shippingPaise,
           taxPaise: totalTaxPaise,
@@ -200,7 +220,14 @@ export class CheckoutService {
       await tx.cart.update({ where: { id: cartSummary.id }, data: { couponId: null } });
 
       return createdOrder;
-    });
+        }),
+      { ttlMs: 8000, waitMs: 2500 },
+    );
+
+    if (!lockedExecution.acquired || !lockedExecution.result) {
+      throw new ConflictException('High demand on selected size right now. Please try placing your order again.');
+    }
+    const order = lockedExecution.result;
 
     let responsePayload: { order: typeof order; razorpayOrder: { id: string; amount: number; currency: string } | null };
 

@@ -1,6 +1,8 @@
 import { Module, Global } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { RedisService } from './redis.service';
+import { DistributedLockService } from './distributed-lock.service';
+import { RedisThrottlerStorage } from './redis-throttler.storage';
 
 @Global()
 @Module({
@@ -28,7 +30,9 @@ import { RedisService } from './redis.service';
       inject: [ConfigService],
     },
     RedisService,
+    DistributedLockService,
+    RedisThrottlerStorage,
   ],
-  exports: ['REDIS_CLIENT', RedisService],
+  exports: ['REDIS_CLIENT', RedisService, DistributedLockService, RedisThrottlerStorage],
 })
 export class RedisModule {}

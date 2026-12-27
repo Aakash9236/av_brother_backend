@@ -1,11 +1,13 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import appConfig from './core/config/app.config';
 import { RequestIdMiddleware } from './core/middleware/request-id.middleware';
 import { DatabaseModule } from './core/database/database.module';
 import { RedisModule } from './core/redis/redis.module';
+import { RedisThrottlerStorage } from './core/redis/redis-throttler.storage';
 import { HealthModule } from './core/health/health.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -35,6 +37,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { MediaModule } from './modules/media/media.module';
 import { AuditModule } from './modules/audit/audit.module';
+import { QuestionsModule } from './modules/questions/questions.module';
 
 @Module({
   imports: [
@@ -44,12 +47,18 @@ import { AuditModule } from './modules/audit/audit.module';
       load: [appConfig],
       envFilePath: ['.env', '.env.local'],
     }),
-    // Rate limiting
-    ThrottlerModule.forRoot([
-      { name: 'short', ttl: 1000, limit: 10 },
-      { name: 'medium', ttl: 10000, limit: 50 },
-      { name: 'long', ttl: 60000, limit: 300 },
-    ]),
+    // Rate limiting (cluster-safe Redis storage with in-memory fallback)
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisThrottlerStorage],
+      useFactory: (storage: RedisThrottlerStorage) => ({
+        storage,
+        throttlers: [
+          { name: 'default', ttl: 60000, limit: 180 },
+          { name: 'short', ttl: 1000, limit: 15 },
+        ],
+      }),
+    }),
     // Scheduling
     ScheduleModule.forRoot(),
     // Core infrastructure
@@ -85,6 +94,10 @@ import { AuditModule } from './modules/audit/audit.module';
     MediaModule,
     AuditModule,
     OutboxModule,
+    QuestionsModule,
+  ],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })
 export class AppModule implements NestModule {

@@ -1,4 +1,4 @@
-import { AttributeType, PrismaClient, ProductStatus } from '@prisma/client';
+import { AttributeType, PrismaClient, ProductStatus, ReviewStatus } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -423,6 +423,90 @@ const CATEGORY_POOLS: Record<string, ProductBlueprint[]> = {
   ],
 };
 
+function inferClothingSpecs(title: string, catSlug: string, catName: string) {
+  const lower = `${title} ${catSlug} ${catName}`.toLowerCase();
+
+  let fabric = '100% Combed Cotton';
+  if (lower.includes('silk') && lower.includes('linen')) fabric = 'Silk-Linen Blend';
+  else if (lower.includes('silk')) fabric = 'Mulberry Silk Blend';
+  else if (lower.includes('linen')) fabric = 'Belgian-Indian Linen Blend';
+  else if (lower.includes('merino') || lower.includes('wool')) fabric = 'Brushed Merino Wool';
+  else if (lower.includes('fleece') || lower.includes('hoodie') || lower.includes('sweat')) fabric = '380 GSM Heavyweight Fleece';
+  else if (lower.includes('denim') || lower.includes('jean')) fabric = 'Stretch Cotton Denim';
+  else if (lower.includes('chino') || lower.includes('trouser')) fabric = 'Cotton Stretch Twill';
+  else if (lower.includes('oxford')) fabric = 'Organic Oxford Cotton';
+  else if (lower.includes('kurti')) fabric = 'Chanderi Cotton Silk';
+  else if (lower.includes('tee') || lower.includes('t-shirt')) fabric = '240 GSM Combed Organic Cotton';
+
+  let pattern = 'Solid';
+  if (lower.includes('stripe')) pattern = 'Striped';
+  else if (lower.includes('check') || lower.includes('plaid')) pattern = 'Checked';
+  else if (lower.includes('embroider')) pattern = 'Embroidered';
+  else if (lower.includes('pleat')) pattern = 'Pleated';
+  else if (lower.includes('print')) pattern = 'Printed';
+  else if (lower.includes('raw wash') || lower.includes('wash')) pattern = 'Washed Solid';
+
+  let sleeveLength = 'Full Sleeves';
+  if (lower.includes('trouser') || lower.includes('pant') || lower.includes('jean') || lower.includes('chino') || lower.includes('skirt')) {
+    sleeveLength = 'Not Applicable (Bottomwear)';
+  } else if (lower.includes('tee') || lower.includes('t-shirt') || lower.includes('polo') || lower.includes('short sleeve')) {
+    sleeveLength = 'Half Sleeves';
+  } else if (lower.includes('sleeveless') || lower.includes('vest')) {
+    sleeveLength = 'Sleeveless';
+  } else if (lower.includes('dress') || lower.includes('blouse') || lower.includes('kurti')) {
+    sleeveLength = 'Three-Quarter Sleeves';
+  }
+
+  let neckType = 'Spread Collar';
+  if (lower.includes('trouser') || lower.includes('pant') || lower.includes('jean') || lower.includes('chino')) {
+    neckType = 'Mid-Rise Waistband';
+  } else if (lower.includes('hoodie')) neckType = 'Drawstring Hooded Neck';
+  else if (lower.includes('bandhgala') || lower.includes('mandarin')) neckType = 'Mandarin Collar';
+  else if (lower.includes('blazer') || lower.includes('suit')) neckType = 'Notched Lapel Collar';
+  else if (lower.includes('high-neck') || lower.includes('turtle')) neckType = 'High Neck';
+  else if (lower.includes('wrap dress') || lower.includes('v-neck')) neckType = 'V-Neck Wrap';
+  else if (lower.includes('tee') || lower.includes('t-shirt') || lower.includes('crew')) neckType = 'Ribbed Crew Neck';
+  else if (lower.includes('kurti')) neckType = 'Keyhole Round Neck';
+  else if (lower.includes('polo')) neckType = 'Classic Polo Collar';
+
+  let fit = 'Regular Fit';
+  if (lower.includes('slim')) fit = 'Slim Fit';
+  else if (lower.includes('tailored') || lower.includes('suit') || lower.includes('blazer')) fit = 'Tailored Fit';
+  else if (lower.includes('relaxed') || lower.includes('oversized') || lower.includes('drop-shoulder')) fit = 'Relaxed Fit';
+
+  let occasion = 'Casual Wear';
+  if (lower.includes('suit') || lower.includes('blazer') || lower.includes('bandhgala')) occasion = 'Formal & Occasion Wear';
+  else if (lower.includes('kurti') || lower.includes('festive') || lower.includes('lahnga')) occasion = 'Festive & Ethnic Wear';
+  else if (lower.includes('oxford') || lower.includes('chino') || lower.includes('shirt') || lower.includes('blouse')) occasion = 'Smart Casual / Office';
+  else if (lower.includes('hoodie') || lower.includes('fleece') || lower.includes('merino')) occasion = 'Winter & Lounge Wear';
+
+  let washCare = 'Machine wash cold gentle cycle, dry in shade';
+  if (fabric.includes('Silk') || fabric.includes('Merino') || lower.includes('suit') || lower.includes('blazer')) {
+    washCare = 'Dry clean recommended or gentle cold hand wash';
+  } else if (fabric.includes('Denim')) {
+    washCare = 'Wash inside out separately in cold water, line dry';
+  }
+
+  let hsnCode = '6205';
+  if (lower.includes('tee') || lower.includes('t-shirt') || lower.includes('knit')) hsnCode = '6109';
+  else if (lower.includes('jean') || lower.includes('trouser') || lower.includes('chino') || lower.includes('pant')) hsnCode = '6203';
+  else if (lower.includes('hoodie') || lower.includes('fleece') || lower.includes('jacket')) hsnCode = '6110';
+  else if (lower.includes('women') || lower.includes('dress') || lower.includes('kurti') || lower.includes('blouse')) hsnCode = '6204';
+
+  return {
+    fabric,
+    pattern,
+    sleeveLength,
+    neckType,
+    fit,
+    occasion,
+    washCare,
+    hsnCode,
+    netQuantity: '1 N',
+    countryOfOrigin: 'India',
+  };
+}
+
 function selectPool(slug: string, name: string): ProductBlueprint[] {
   const key = `${slug} ${name}`.toLowerCase();
   if (key.includes('t-shirt') || key.includes('tee')) return CATEGORY_POOLS['t-shirts']!;
@@ -487,6 +571,7 @@ async function main() {
       const existing = await prisma.product.findUnique({ where: { slug: prodSlug } });
       if (existing) continue;
 
+      const specs = inferClothingSpecs(bp.titleSuffix, cat.slug, cat.name);
       const created = await prisma.product.create({
         data: {
           categoryId: cat.id,
@@ -499,6 +584,7 @@ async function main() {
           isFeatured: i < 2,
           isNewArrival: i % 2 === 0,
           isBestSeller: i === 0,
+          ...specs,
           tags: ['av-brothers', cat.slug],
           images: {
             create: bp.imgs.map((url, idx) => ({
@@ -553,11 +639,101 @@ async function main() {
   }
 
   // 3. Ensure existing products also have XS, S, XXL sizes so NO size filter returns empty
+  //    AND populate missing clothing specifications + realistic verified customer ratings
+  const reviewerProfiles = [
+    { email: 'aarav.mehta@demo.av', name: 'Aarav Mehta' },
+    { email: 'priya.nair@demo.av', name: 'Priya Nair' },
+    { email: 'rohan.kapoor@demo.av', name: 'Rohan Kapoor' },
+    { email: 'meera.sharma@demo.av', name: 'Meera Sharma' },
+  ];
+  const reviewerIds: string[] = [];
+  for (const prof of reviewerProfiles) {
+    const u = await prisma.user.upsert({
+      where: { email: prof.email },
+      update: {},
+      create: {
+        email: prof.email,
+        name: prof.name,
+        emailVerified: true,
+        isActive: true,
+      },
+    });
+    reviewerIds.push(u.id);
+  }
+
+  const reviewTemplates = [
+    {
+      rating: 5,
+      title: 'True to size & rich fabric feel',
+      body: 'Stitching quality and cloth weight feel genuinely tailored. Color matches photos closely.',
+    },
+    {
+      rating: 4,
+      title: 'Comfortable fit for all-day wear',
+      body: 'Breathable texture and clean finish around the collar and seams. Good value for the price.',
+    },
+    {
+      rating: 5,
+      title: 'Crisp drape and neat packaging',
+      body: 'Arrived well-packed with zero loose threads. Retains shape nicely after cold wash.',
+    },
+    {
+      rating: 4,
+      title: 'Nice silhouette, slight room in shoulders',
+      body: 'Fabric feels soft against skin and pairs easily for work or weekend outings.',
+    },
+  ];
+
   const existingProducts = await prisma.product.findMany({
     where: { status: ProductStatus.ACTIVE, deletedAt: null },
-    include: { variants: { take: 1, include: { attributes: true } } },
+    include: {
+      category: { select: { slug: true, name: true } },
+      variants: { take: 1, include: { attributes: true } },
+      _count: { select: { reviews: true } },
+    },
   });
-  for (const p of existingProducts) {
+  for (const [pIdx, p] of existingProducts.entries()) {
+    const inferred = inferClothingSpecs(p.title, p.category.slug, p.category.name);
+    if (!p.fabric || !p.fit || !p.pattern || !p.occasion || !p.washCare) {
+      await prisma.product.update({
+        where: { id: p.id },
+        data: {
+          fabric: p.fabric || inferred.fabric,
+          pattern: p.pattern || inferred.pattern,
+          sleeveLength: p.sleeveLength || inferred.sleeveLength,
+          neckType: p.neckType || inferred.neckType,
+          fit: p.fit || inferred.fit,
+          occasion: p.occasion || inferred.occasion,
+          washCare: p.washCare || inferred.washCare,
+          hsnCode: p.hsnCode || inferred.hsnCode,
+          netQuantity: p.netQuantity || inferred.netQuantity,
+          countryOfOrigin: p.countryOfOrigin || inferred.countryOfOrigin,
+        },
+      });
+    }
+
+    if (p._count.reviews === 0) {
+      const reviewCountToSeed = 2 + (pIdx % 3); // 2, 3, or 4 reviews per product
+      for (let rIdx = 0; rIdx < reviewCountToSeed; rIdx++) {
+        const userId = reviewerIds[(pIdx + rIdx) % reviewerIds.length]!;
+        const tmpl = reviewTemplates[(pIdx + rIdx) % reviewTemplates.length]!;
+        const adjustedRating = pIdx % 4 === 3 && rIdx === reviewCountToSeed - 1 ? 3 : tmpl.rating;
+        await prisma.review.upsert({
+          where: { productId_userId: { productId: p.id, userId } },
+          update: {},
+          create: {
+            productId: p.id,
+            userId,
+            rating: adjustedRating,
+            title: tmpl.title,
+            body: tmpl.body,
+            status: ReviewStatus.PUBLISHED,
+            isVerifiedPurchase: true,
+          },
+        });
+      }
+    }
+
     const baseVar = p.variants[0];
     if (!baseVar) continue;
     const baseColorAttr = baseVar.attributes.find((a) => a.attributeId === colorAttr.id);

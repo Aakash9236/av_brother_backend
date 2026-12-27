@@ -17,6 +17,21 @@ async function bootstrap() {
   });
 
   const config = app.get(ConfigService);
+  const nodeEnv = config.get<string>('app.nodeEnv', 'development');
+  if (nodeEnv === 'production') {
+    const accessSecret = config.get<string>('app.jwt.accessSecret', '');
+    const refreshSecret = config.get<string>('app.jwt.refreshSecret', '');
+    if (
+      !accessSecret ||
+      !refreshSecret ||
+      accessSecret.includes('dev-access-secret') ||
+      refreshSecret.includes('dev-refresh-secret') ||
+      accessSecret.length < 16 ||
+      refreshSecret.length < 16
+    ) {
+      throw new Error('Production startup aborted: configure strong JWT_ACCESS_SECRET and JWT_REFRESH_SECRET (>= 16 chars).');
+    }
+  }
   const port = config.get<number>('PORT', 4000);
   const corsOrigins = config.get<string>('CORS_ORIGINS', 'http://localhost:3000,http://localhost:3001');
 
@@ -33,6 +48,10 @@ async function bootstrap() {
   app.use(cookieParser());
 
   // CORS
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (typeof expressApp?.set === 'function') {
+    expressApp.set('trust proxy', 1);
+  }
   app.enableCors({
     origin: corsOrigins.split(','),
     credentials: true,
