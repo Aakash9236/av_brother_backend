@@ -137,6 +137,9 @@ export class ReviewsService {
     await Promise.all([
       updated.product?.slug ? this.redis.del(CACHE_KEYS.PRODUCT(updated.product.slug)) : Promise.resolve(),
       this.redis.delPattern('products:list:*'),
+      typeof this.redis.incr === 'function'
+        ? this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {})
+        : Promise.resolve(),
     ]);
     return updated;
   }

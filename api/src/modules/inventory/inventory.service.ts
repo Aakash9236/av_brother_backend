@@ -1,8 +1,10 @@
-import { Injectable, BadRequestException, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, StockMovementType } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
+import { RedisService } from '../../core/redis/redis.service';
+import { CACHE_KEYS } from '../../shared/constants/cache-keys';
 import { AuditService } from '../audit/audit.service';
 
 @Injectable()
@@ -13,7 +15,16 @@ export class InventoryService {
     private prisma: PrismaService,
     private config: ConfigService,
     private audit: AuditService,
+    @Optional() private redis?: RedisService,
   ) {}
+
+  private async invalidateSearchAvailabilityCache() {
+    if (!this.redis) return;
+    await this.redis.delPattern('products:list:*').catch(() => {});
+    if (typeof this.redis.incr === 'function') {
+      await this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {});
+    }
+  }
 
   /**
    * Atomically reserve stock for checkout inside an existing Prisma transaction.
@@ -122,6 +133,9 @@ export class InventoryService {
         },
       });
     }
+    if (reservations.length > 0) {
+      await this.invalidateSearchAvailabilityCache();
+    }
   }
 
   /**
@@ -161,6 +175,9 @@ export class InventoryService {
           reason: 'Reservation released',
         },
       });
+    }
+    if (reservations.length > 0) {
+      await this.invalidateSearchAvailabilityCache();
     }
   }
 
@@ -239,6 +256,7 @@ export class InventoryService {
         this.logger.error(`Failed to expire reservation ${res.id}`, err instanceof Error ? err.stack : String(err));
       }
     }
+    await this.invalidateSearchAvailabilityCache();
   }
 
   // ─── Admin Inventory Operations ────────────────────────────
@@ -307,6 +325,7 @@ export class InventoryService {
       return result;
     });
 
+    await this.invalidateSearchAvailabilityCache();
     await this.audit.log({
       adminUserId,
       action: 'STOCK_ADJUSTMENT',

@@ -70,4 +70,12 @@ describe('ProductsService DB-Indexed Catalog & Bundles', () => {
     expect(res).toHaveLength(2);
     expect(res[0]?.discountPercent).toBe(20);
   });
+
+  it('expands generic color tokens like "Blue" to catalog variant color synonyms on traditional queries', async () => {
+    const spec = await service.buildPublicQuerySpec({ q: 'Blue jeans' });
+    const serialized = JSON.stringify(spec.where);
+    expect(serialized).toContain('navy indigo');
+    expect(serialized).toContain('midnight navy');
+    expect(serialized).toContain('jean');
+  });
 });

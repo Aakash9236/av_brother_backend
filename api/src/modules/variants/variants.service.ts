@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../core/database/prisma.service';
 import { RedisService } from '../../core/redis/redis.service';
 import { CACHE_KEYS } from '../../shared/constants/cache-keys';
 import { syncProductDenormStats } from '../products/product-stats.helper';
+import { OutboxService } from '../outbox/outbox.service';
 
 export interface CreateVariantInput {
   sku: string;
@@ -19,7 +20,28 @@ export interface CreateVariantInput {
 
 @Injectable()
 export class VariantsService {
-  constructor(private prisma: PrismaService, private redis: RedisService) {}
+  constructor(
+    private prisma: PrismaService,
+    private redis: RedisService,
+    @Optional() private outbox?: OutboxService,
+  ) {}
+
+  private async notifyVariantSearchSync(productId: string) {
+    if (typeof this.redis.incr === 'function') {
+      await this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {});
+    }
+    await this.redis.del(CACHE_KEYS.SEARCH_CATALOG_CONTEXT).catch(() => {});
+    if (this.outbox) {
+      await this.outbox
+        .publish({
+          aggregateType: 'PRODUCT',
+          aggregateId: productId,
+          eventType: 'PRODUCT_EMBEDDING_SYNC',
+          payload: { productId },
+        })
+        .catch(() => {});
+    }
+  }
 
   async create(productId: string, input: CreateVariantInput) {
     if (input.sellingPricePaise > input.mrpPaise) {
@@ -92,6 +114,7 @@ export class VariantsService {
     await Promise.all([
       this.redis.del(CACHE_KEYS.PRODUCT(product.slug)),
       this.redis.delPattern('products:list:*'),
+      this.notifyVariantSearchSync(productId),
     ]);
     return variant;
   }
@@ -127,6 +150,7 @@ export class VariantsService {
     await Promise.all([
       this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug)),
       this.redis.delPattern('products:list:*'),
+      this.notifyVariantSearchSync(productId),
     ]);
     return updated;
   }
@@ -146,6 +170,7 @@ export class VariantsService {
     await Promise.all([
       this.redis.del(CACHE_KEYS.PRODUCT(existing.product.slug)),
       this.redis.delPattern('products:list:*'),
+      this.notifyVariantSearchSync(productId),
     ]);
     return { deactivated: true };
   }

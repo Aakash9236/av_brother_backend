@@ -77,4 +77,35 @@ export default registerAs('app', () => ({
   returns: {
     windowDays: parseInt(process.env.RETURN_WINDOW_DAYS || '7', 10),
   },
+
+  aiSearch: {
+    enabled: process.env.AI_SEARCH_ENABLED !== 'false',
+    llmProvider: (process.env.AI_LLM_PROVIDER || 'auto').toLowerCase(),
+    llmModel: process.env.AI_LLM_MODEL || '',
+    llmBaseUrl: process.env.AI_LLM_BASE_URL || '',
+    llmApiKey:
+      process.env.AI_LLM_API_KEY ||
+      process.env.OPENAI_API_KEY ||
+      process.env.GEMINI_API_KEY ||
+      process.env.ANTHROPIC_API_KEY ||
+      '',
+    embeddingProvider: (process.env.AI_EMBEDDING_PROVIDER || 'auto').toLowerCase(),
+    embeddingModel: process.env.AI_EMBEDDING_MODEL || '',
+    embeddingBaseUrl: process.env.AI_EMBEDDING_BASE_URL || '',
+    embeddingApiKey:
+      process.env.AI_EMBEDDING_API_KEY ||
+      process.env.AI_LLM_API_KEY ||
+      process.env.OPENAI_API_KEY ||
+      process.env.GEMINI_API_KEY ||
+      '',
+    embeddingDimensions: Math.min(
+      3072,
+      Math.max(64, parseInt(process.env.AI_EMBEDDING_DIMENSIONS || '768', 10) || 768),
+    ),
+    llmTimeoutMs: parseInt(process.env.AI_LLM_TIMEOUT_MS || '3500', 10),
+    embeddingTimeoutMs: parseInt(process.env.AI_EMBEDDING_TIMEOUT_MS || '4000', 10),
+    openaiApiKey: process.env.OPENAI_API_KEY || '',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    anthropicApiKey: process.env.ANTHROPIC_API_KEY || '',
+  },
 }));

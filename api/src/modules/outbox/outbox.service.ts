@@ -4,14 +4,41 @@ import { OutboxStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
+export type ProductEmbeddingEventHandler = (params: {
+  eventType: 'PRODUCT_EMBEDDING_SYNC' | 'PRODUCT_EMBEDDING_DELETE';
+  productId: string;
+}) => Promise<void>;
+
 @Injectable()
 export class OutboxService {
   private readonly logger = new Logger(OutboxService.name);
+  private embeddingHandler: ProductEmbeddingEventHandler | null = null;
 
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationsService,
   ) {}
+
+  registerProductEmbeddingHandler(handler: ProductEmbeddingEventHandler) {
+    this.embeddingHandler = handler;
+  }
+
+  async publish(params: {
+    aggregateType: string;
+    aggregateId: string;
+    eventType: string;
+    payload: Record<string, unknown>;
+  }) {
+    return this.prisma.outboxEvent.create({
+      data: {
+        aggregateType: params.aggregateType,
+        aggregateId: params.aggregateId,
+        eventType: params.eventType,
+        payload: params.payload as Prisma.InputJsonValue,
+        status: OutboxStatus.PENDING,
+      },
+    });
+  }
 
   async publishInTx(
     tx: Prisma.TransactionClient,
@@ -45,7 +72,26 @@ export class OutboxService {
       take: 25,
     });
 
+    // Deduplicate consecutive embedding sync events for the same product within a batch
+    const latestEmbeddingEventByProduct = new Map<string, string>();
     for (const evt of events) {
+      if (evt.eventType === 'PRODUCT_EMBEDDING_SYNC' || evt.eventType === 'PRODUCT_EMBEDDING_DELETE') {
+        latestEmbeddingEventByProduct.set(evt.aggregateId, evt.id);
+      }
+    }
+
+    for (const evt of events) {
+      if (
+        (evt.eventType === 'PRODUCT_EMBEDDING_SYNC' || evt.eventType === 'PRODUCT_EMBEDDING_DELETE') &&
+        latestEmbeddingEventByProduct.get(evt.aggregateId) !== evt.id
+      ) {
+        await this.prisma.outboxEvent.update({
+          where: { id: evt.id },
+          data: { status: OutboxStatus.DISPATCHED, dispatchedAt: new Date() },
+        });
+        continue;
+      }
+
       try {
         await this.handleEvent(evt.eventType, evt.payload as Record<string, unknown>);
         await this.prisma.outboxEvent.update({
@@ -82,6 +128,17 @@ export class OutboxService {
         `VastraVita — Refund Processed`,
         `<p>Your refund of ₹${Number(payload['amountPaise'] || 0) / 100} has been processed.</p>`,
       );
+    } else if (
+      (eventType === 'PRODUCT_EMBEDDING_SYNC' || eventType === 'PRODUCT_EMBEDDING_DELETE') &&
+      typeof payload['productId'] === 'string'
+    ) {
+      if (!this.embeddingHandler) {
+        throw new Error('Product embedding handler not registered yet');
+      }
+      await this.embeddingHandler({
+        eventType,
+        productId: payload['productId'],
+      });
     }
   }
 }

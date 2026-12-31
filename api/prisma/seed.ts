@@ -345,8 +345,8 @@ async function main() {
       data: [
         {
           type: HomepageSectionType.HERO_BANNER,
-          title: 'Autumn / Winter Atelier',
-          subtitle: 'Architectural silhouettes crafted in heavyweight organic cotton & brushed wool.',
+          title: 'Autumn / Winter Collection',
+          subtitle: 'Tailored everyday essentials crafted from breathable organic cotton & soft brushed wool.',
           ctaText: 'Explore Collection',
           ctaLink: '/men',
           imageUrl: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1600&q=85',

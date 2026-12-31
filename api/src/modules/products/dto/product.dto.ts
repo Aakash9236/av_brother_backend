@@ -76,7 +76,7 @@ export class ProductQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() occasion?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(5) minRating?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(95) minDiscount?: number;
-  @ApiPropertyOptional() @IsOptional() @IsString() sort?: 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'rating_desc' | 'discount_desc';
+  @ApiPropertyOptional() @IsOptional() @IsString() sort?: 'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'popular' | 'rating_desc' | 'discount_desc';
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) featured?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) newArrival?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() @Type(() => Boolean) bestSeller?: boolean;

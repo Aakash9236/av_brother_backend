@@ -1,12 +1,14 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, Optional } from '@nestjs/common';
 import { Prisma, ProductStatus } from '@prisma/client';
 import { PrismaService } from '../../core/database/prisma.service';
 import { RedisService } from '../../core/redis/redis.service';
 import { AuditService } from '../audit/audit.service';
+import { OutboxService } from '../outbox/outbox.service';
 import { CreateProductDto, UpdateProductDto, ProductQueryDto } from './dto/product.dto';
 import { generateSlug } from '../../shared/utils/slug.util';
 import { CACHE_KEYS, CACHE_TTL } from '../../shared/constants/cache-keys';
 import { createPaginatedResponse } from '../../shared/dto/pagination.dto';
+import { COLOR_FAMILY_SYNONYMS } from '../search/ai/catalog-grounding.service';
 
 const PUBLIC_CARD_INCLUDE = {
   category: { select: { id: true, name: true, slug: true } },
@@ -47,7 +49,28 @@ export class ProductsService {
     private prisma: PrismaService,
     private redis: RedisService,
     private audit: AuditService,
+    @Optional() private outbox?: OutboxService,
   ) {}
+
+  private async notifySearchCatalogMutation(
+    productId: string,
+    eventType: 'PRODUCT_EMBEDDING_SYNC' | 'PRODUCT_EMBEDDING_DELETE' = 'PRODUCT_EMBEDDING_SYNC',
+  ) {
+    if (typeof this.redis.incr === 'function') {
+      await this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {});
+    }
+    await this.redis.del(CACHE_KEYS.SEARCH_CATALOG_CONTEXT).catch(() => {});
+    if (this.outbox) {
+      await this.outbox
+        .publish({
+          aggregateType: 'PRODUCT',
+          aggregateId: productId,
+          eventType,
+          payload: { productId },
+        })
+        .catch(() => {});
+    }
+  }
 
   private async getFreeShippingThresholdPaise(): Promise<number> {
     return this.redis.cacheOrFetch(
@@ -203,10 +226,18 @@ export class ProductsService {
     );
   }
 
-  private async executeListPublic(query: ProductQueryDto) {
-    const page = query.page ?? 1;
-    const limit = Math.min(query.limit ?? 20, 100);
-    const skip = (page - 1) * limit;
+  /**
+   * Builds Prisma `where` and `orderBy` enforcing active status, soft-delete,
+   * and variant-level SKU eligibility (same purchasable variant satisfies size + color + price + stock).
+   */
+  async buildPublicQuerySpec(
+    query: ProductQueryDto,
+    options?: { includeTextFilter?: boolean },
+  ): Promise<{
+    where: Prisma.ProductWhereInput;
+    orderBy: Prisma.ProductOrderByWithRelationInput | Prisma.ProductOrderByWithRelationInput[];
+  }> {
+    const includeTextFilter = options?.includeTextFilter ?? true;
 
     const where: Prisma.ProductWhereInput = {
       status: ProductStatus.ACTIVE,
@@ -223,21 +254,26 @@ export class ProductsService {
       where.collectionProducts = { some: { collection: { slug: query.collection } } };
     }
 
-    if (query.q && query.q.trim()) {
+    if (includeTextFilter && query.q && query.q.trim()) {
       const cleanQ = query.q.trim();
-      const tokens = cleanQ.split(/\s+/).filter((t) => t.length >= 2).slice(0, 5);
+      const STOP_WORDS = new Set([
+        'find', 'me', 'a', 'an', 'the', 'for', 'to', 'in', 'on', 'of', 'with',
+        'looking', 'show', 'want', 'need', 'suggest', 'recommend', 'something',
+        'under', 'below', 'less', 'than', 'above', 'over', 'between', 'within',
+        'size', 'xs', 'xl', 'xxl', 'outfit', 'wear', 'attire', 'please',
+      ]);
+      const rawTokens = cleanQ
+        .replace(/[₹.,!?()]/g, ' ')
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2);
+      const meaningful = rawTokens.filter(
+        (t) => !STOP_WORDS.has(t.toLowerCase()) && !/^\d+(?:k)?$/i.test(t),
+      );
+      const tokens = (meaningful.length > 0 ? meaningful : rawTokens).slice(0, 5);
       if (tokens.length > 1) {
         where.AND = tokens.map((token) => ({
-          OR: [
-            { title: { contains: token, mode: 'insensitive' } },
-            { shortDescription: { contains: token, mode: 'insensitive' } },
-            { fabric: { contains: token, mode: 'insensitive' } },
-            { fit: { contains: token, mode: 'insensitive' } },
-            { pattern: { contains: token, mode: 'insensitive' } },
-            { occasion: { contains: token, mode: 'insensitive' } },
-            { category: { name: { contains: token, mode: 'insensitive' } } },
-            { tags: { has: token.toLowerCase() } },
-          ],
+          OR: this.buildTokenSearchOrConditions(token),
         }));
       } else {
         let fuzzyIds: string[] = [];
@@ -260,14 +296,7 @@ export class ProductsService {
         }
 
         where.OR = [
-          { title: { contains: cleanQ, mode: 'insensitive' } },
-          { shortDescription: { contains: cleanQ, mode: 'insensitive' } },
-          { fabric: { contains: cleanQ, mode: 'insensitive' } },
-          { fit: { contains: cleanQ, mode: 'insensitive' } },
-          { pattern: { contains: cleanQ, mode: 'insensitive' } },
-          { occasion: { contains: cleanQ, mode: 'insensitive' } },
-          { category: { name: { contains: cleanQ, mode: 'insensitive' } } },
-          { tags: { has: cleanQ.toLowerCase() } },
+          ...this.buildTokenSearchOrConditions(cleanQ),
           ...(fuzzyIds.length > 0 ? [{ id: { in: fuzzyIds } }] : []),
         ];
       }
@@ -301,10 +330,31 @@ export class ProductsService {
         });
       }
       if (query.color) {
-        attrConditions.push({
-          attribute: { slug: 'color' },
-          attributeValue: { value: { equals: query.color, mode: 'insensitive' } },
-        });
+        const expandedColorTerms = Array.from(
+          new Set(
+            query.color
+              .split(',')
+              .map((c) => c.trim())
+              .filter(Boolean)
+              .flatMap((token) => {
+                const syns = COLOR_FAMILY_SYNONYMS[token.toLowerCase()];
+                return syns ? [token, ...syns] : [token];
+              }),
+          ),
+        );
+        if (expandedColorTerms.length === 1) {
+          attrConditions.push({
+            attribute: { slug: 'color' },
+            attributeValue: { value: { contains: expandedColorTerms[0], mode: 'insensitive' } },
+          });
+        } else if (expandedColorTerms.length > 1) {
+          attrConditions.push({
+            attribute: { slug: 'color' },
+            OR: expandedColorTerms.map((token) => ({
+              attributeValue: { value: { contains: token, mode: 'insensitive' } },
+            })),
+          });
+        }
       }
       variantFilter.AND = attrConditions.map((c) => ({ attributes: { some: c } }));
     }
@@ -327,6 +377,86 @@ export class ProductsService {
     if (query.minDiscount !== undefined) {
       where.maxDiscountPercent = { gte: query.minDiscount };
     }
+
+    return { where, orderBy };
+  }
+
+  private buildTokenSearchOrConditions(rawToken: string): Prisma.ProductWhereInput[] {
+    const token = rawToken.trim();
+    const lower = token.toLowerCase();
+    const singular =
+      lower.endsWith('ses') && lower.length > 4
+        ? lower.slice(0, -2)
+        : lower.endsWith('s') && lower.length > 3
+          ? lower.slice(0, -1)
+          : lower;
+
+    const termVariants = singular !== lower ? [token, singular] : [token];
+    const baseConditions: Prisma.ProductWhereInput[] = termVariants.flatMap((term) => [
+      { title: { contains: term, mode: 'insensitive' as const } },
+      { shortDescription: { contains: term, mode: 'insensitive' as const } },
+      { fabric: { contains: term, mode: 'insensitive' as const } },
+      { fit: { contains: term, mode: 'insensitive' as const } },
+      { pattern: { contains: term, mode: 'insensitive' as const } },
+      { occasion: { contains: term, mode: 'insensitive' as const } },
+      { category: { name: { contains: term, mode: 'insensitive' as const } } },
+      { tags: { has: term.toLowerCase() } },
+    ]);
+
+    const colorTerms = COLOR_FAMILY_SYNONYMS[lower];
+    if (colorTerms && colorTerms.length > 0) {
+      baseConditions.push({
+        variants: {
+          some: {
+            isActive: true,
+            attributes: {
+              some: {
+                attribute: { slug: 'color' },
+                attributeValue: {
+                  OR: colorTerms.map((syn) => ({
+                    value: { contains: syn, mode: 'insensitive' as const },
+                  })),
+                },
+              },
+            },
+          },
+        },
+      });
+      for (const syn of colorTerms) {
+        baseConditions.push({ title: { contains: syn, mode: 'insensitive' } });
+      }
+    }
+
+    return baseConditions;
+  }
+
+  /**
+   * Loads enriched product cards for a pre-ranked ordered list of product IDs
+   * while guaranteeing hard constraints and strict deduplication.
+   */
+  async loadEnrichedCardsByIds(
+    orderedIds: string[],
+    baseWhere: Prisma.ProductWhereInput,
+  ) {
+    const dedupedIds = Array.from(new Set(orderedIds));
+    if (dedupedIds.length === 0) return [];
+
+    const items = await this.prisma.product.findMany({
+      where: { ...baseWhere, id: { in: dedupedIds } },
+      include: PUBLIC_CARD_INCLUDE,
+    });
+
+    const enriched = await this.enrichProductCards(items);
+    const byId = new Map(enriched.map((item) => [item.id, item]));
+    return dedupedIds.map((id) => byId.get(id)).filter((item): item is NonNullable<typeof item> => Boolean(item));
+  }
+
+  private async executeListPublic(query: ProductQueryDto) {
+    const page = query.page ?? 1;
+    const limit = Math.min(query.limit ?? 20, 100);
+    const skip = (page - 1) * limit;
+
+    const { where, orderBy } = await this.buildPublicQuerySpec(query);
 
     const [items, total] = await Promise.all([
       this.prisma.product.findMany({
@@ -547,6 +677,10 @@ export class ProductsService {
     });
 
     await this.redis.delPattern('products:*');
+    await this.notifySearchCatalogMutation(
+      product.id,
+      product.status === ProductStatus.ACTIVE ? 'PRODUCT_EMBEDDING_SYNC' : 'PRODUCT_EMBEDDING_DELETE',
+    );
     await this.audit.log({
       adminUserId,
       action: 'CREATE',
@@ -586,6 +720,12 @@ export class ProductsService {
     }
     await this.redis.delPattern('products:list:*');
     await this.redis.del('products:filter-options');
+    await this.notifySearchCatalogMutation(
+      id,
+      updated.status === ProductStatus.ACTIVE && updated.deletedAt === null
+        ? 'PRODUCT_EMBEDDING_SYNC'
+        : 'PRODUCT_EMBEDDING_DELETE',
+    );
 
     await this.audit.log({
       adminUserId,
@@ -611,6 +751,7 @@ export class ProductsService {
     await this.redis.del(CACHE_KEYS.PRODUCT(existing.slug));
     await this.redis.delPattern('products:list:*');
     await this.redis.del('products:filter-options');
+    await this.notifySearchCatalogMutation(id, 'PRODUCT_EMBEDDING_DELETE');
     await this.audit.log({
       adminUserId,
       action: 'DELETE',
@@ -637,6 +778,9 @@ export class ProductsService {
     });
 
     await this.redis.del(CACHE_KEYS.PRODUCT(product.slug));
+    if (typeof this.redis.incr === 'function') {
+      await this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {});
+    }
     return image;
   }
 

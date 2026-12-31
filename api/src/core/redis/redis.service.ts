@@ -27,6 +27,10 @@ export class RedisService {
     return this.redis.status === 'ready';
   }
 
+  isConnected(): boolean {
+    return this.isReady;
+  }
+
   async get(key: string): Promise<string | null> {
     if (this.isReady) {
       try {

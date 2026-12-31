@@ -173,6 +173,13 @@ enum ShipmentStatus {
   RETURNED
 }
 
+enum EmbeddingStatus {
+  PENDING
+  READY
+  FAILED
+  STALE
+}
+
 // ════════════════════════════════════════════════════════════
 // USERS & AUTHENTICATION
 // ════════════════════════════════════════════════════════════
@@ -472,6 +479,7 @@ model Product {
   avgRating          Float             @default(0) @map("avg_rating")
   reviewCount        Int               @default(0) @map("review_count")
   questions          ProductQuestion[]
+  embedding          ProductEmbedding?
 
   @@index([isNewArrival])
   @@index([isBestSeller])
@@ -1366,4 +1374,59 @@ model WarehouseInventory {
   @@unique([warehouseId, variantId])
   @@index([variantId])
   @@map("warehouse_inventories")
+}
+
+// ════════════════════════════════════════════════════════════
+// AI SEMANTIC SEARCH EMBEDDINGS & TELEMETRY
+// ════════════════════════════════════════════════════════════
+
+model ProductEmbedding {
+  productId    String          @id @map("product_id") @db.Uuid
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  model        String          @db.VarChar(120)
+  dimensions   Int             @default(768)
+  contentHash  String          @map("content_hash") @db.VarChar(64)
+  documentText String          @map("document_text") @db.Text
+  embeddingArray Float[]       @default([]) @map("embedding_array")
+  status       EmbeddingStatus @default(PENDING)
+  errorMessage String?         @map("error_message") @db.VarChar(500)
+  attemptCount Int             @default(0) @map("attempt_count")
+  lastSyncedAt DateTime?       @map("last_synced_at")
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  @@index([status, updatedAt])
+  @@index([model, dimensions])
+  @@map("product_embeddings")
+}
+
+model SearchAnalyticsLog {
+  id                 String   @id @default(uuid()) @db.Uuid
+  query              String   @db.VarChar(300)
+  normalizedQuery    String   @map("normalized_query") @db.VarChar(300)
+  route              String   @db.VarChar(24)
+  usedAi             Boolean  @default(false) @map("used_ai")
+  usedSemantic       Boolean  @default(false) @map("used_semantic")
+  fallbackUsed       Boolean  @default(false) @map("fallback_used")
+  fallbackReason     String?  @map("fallback_reason") @db.VarChar(180)
+  cacheHit           String   @default("none") @map("cache_hit") @db.VarChar(24)
+  resultCount        Int      @default(0) @map("result_count")
+  zeroResultRecovery Boolean  @default(false) @map("zero_result_recovery")
+  totalLatencyMs     Int      @default(0) @map("total_latency_ms")
+  aiParseLatencyMs   Int      @default(0) @map("ai_parse_latency_ms")
+  embeddingLatencyMs Int      @default(0) @map("embedding_latency_ms")
+  hybridSqlLatencyMs Int      @default(0) @map("hybrid_sql_latency_ms")
+  llmInputTokens     Int      @default(0) @map("llm_input_tokens")
+  llmOutputTokens    Int      @default(0) @map("llm_output_tokens")
+  embeddingTokens    Int      @default(0) @map("embedding_tokens")
+  estimatedCostUsd   Float    @default(0) @map("estimated_cost_usd")
+  provider           String?  @db.VarChar(40)
+  model              String?  @db.VarChar(120)
+  appliedFilters     Json?    @map("applied_filters")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([route, createdAt(sort: Desc)])
+  @@index([resultCount, createdAt(sort: Desc)])
+  @@map("search_analytics_logs")
 }

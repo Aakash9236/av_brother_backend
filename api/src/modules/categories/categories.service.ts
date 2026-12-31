@@ -183,5 +183,9 @@ export class CategoriesService {
   private async invalidateCache() {
     await this.redis.del(CACHE_KEYS.CATEGORY_TREE);
     await this.redis.delPattern('categories:*');
+    await this.redis.del(CACHE_KEYS.SEARCH_CATALOG_CONTEXT).catch(() => {});
+    if (typeof this.redis.incr === 'function') {
+      await this.redis.incr(CACHE_KEYS.SEARCH_CATALOG_VERSION).catch(() => {});
+    }
   }
 }

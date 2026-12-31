@@ -54,8 +54,8 @@ import { QuestionsModule } from './modules/questions/questions.module';
       useFactory: (storage: RedisThrottlerStorage) => ({
         storage,
         throttlers: [
-          { name: 'default', ttl: 60000, limit: 180 },
-          { name: 'short', ttl: 1000, limit: 15 },
+          { name: 'default', ttl: 60000, limit: 300 },
+          { name: 'short', ttl: 1000, limit: 45 },
         ],
       }),
     }),
